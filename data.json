@@ -1,0 +1,34 @@
+{
+    "chores": [
+        {
+            "choreName": "Vaccum Upstairs",
+            "pay": 3,
+            "member": null,
+            "status": "available"
+        },
+        {
+            "choreName": "Vaccum Downstairs",
+            "pay": 5,
+            "member": null,
+            "status": "available"
+        },
+        {
+            "choreName": "Fold Laundry",
+            "pay": 2,
+            "member": null,
+            "status": "available"
+        }
+    ],
+    "members": [
+        {
+            "memberName": "Dani"
+        },
+        {
+            "memberName": "Gabi"
+        },
+        {
+            "memberName": "Sam"
+        }
+    ],
+    "payouts": []
+}
