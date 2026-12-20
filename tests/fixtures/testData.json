@@ -1,0 +1,59 @@
+{
+    "members": [
+        { "memberName": "Gabi" },
+        { "memberName": "Sam" },
+        { "memberName": "Annabelle" },
+        { "memberName": "Emma" }
+    ],
+    "chores": [
+        {
+        "choreName": "vaccum downstairs",
+        "pay": 5,
+        "member": "Sam",
+        "status": "completed"
+        },
+        {
+        "choreName": "vaccum upstairs",
+        "pay": 3,
+        "member": "Gabi",
+        "status": "completed"
+        },
+        {
+        "choreName": "sweep",
+        "pay": 2.5,
+        "member": "Emma",
+        "status": "assigned"
+        },
+        {
+        "choreName": "mop",
+        "pay": 3,
+        "member": null,
+        "status": "available"
+        },
+        {
+        "choreName": "dust",
+        "pay": 3.5,
+        "member": "Annabelle",
+        "status": "assigned"
+        },
+        {
+        "choreName": "pack lunches",
+        "pay": 1,
+        "member": "Gabi",
+        "status": "completed"
+        },
+        {
+        "choreName": "fold laundry",
+        "pay": 2,
+        "member": "Sam",
+        "status": "completed"
+        },
+        {
+        "choreName": "windows",
+        "pay": 2.5,
+        "member": null,
+        "status": "available"
+        }
+    ],
+    "payments": []
+}

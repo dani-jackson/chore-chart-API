@@ -1,16 +1,4 @@
-const fs = require("fs");
-const path = require("path");
-
-const DATA_FILE = path.join(__dirname, "../data.json");
-
-function readData() {
-    const raw = fs.readFileSync(DATA_FILE, "utf-8");
-    return JSON.parse(raw);
-}
-
-function writeData(data) {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
-}
+const { readData, writeData } = require("../utils/dataStore");
 
 function sendSuccess(res, status, data) {
     res.status(status).json({ success: true, data });
@@ -20,6 +8,34 @@ function sendError(res, status, message) {
     res.status(status).json({ success: false, error: message });
 }
 
+function validatePay(pay) {
+    return typeof pay === "number" && Number.isFinite(pay) && pay >= 0;
+}
+
+function validateChoreName(choreName, chores, currentChore = null) {
+    if(typeof choreName !== "string" || !choreName.trim()) {
+        return false;
+    }
+    const normalizedName = choreName.trim().toLowerCase();
+    return !chores.some((ch) => ch !== currentChore && ch.choreName.trim().toLowerCase() === normalizedName);
+}
+
+function validateMember(memberName, members) {
+    return members.some((m) => m.memberName === memberName);
+}
+
+function validateStatus(status) {
+    const validStatuses = ["available", "assigned", "completed"];
+    return validStatuses.includes(status);
+}
+
+function validateChoreState(status, member) {
+    if(!validateStatus(status)) {
+        return false;
+    }
+    return (status === "available" && member === null) || (status !== "available" && member !== null && member !== undefined);
+}
+
 exports.getAllChores = (req, res) => {
     const { status, sort, page, limit } = req.query;
     const data = readData();
@@ -27,10 +43,11 @@ exports.getAllChores = (req, res) => {
 
     const validStatuses = ["available", "assigned", "completed"];
 
-    if(!validStatuses.includes(status)) {
-        return sendError(res, 400, "Status must be 'available', 'assigned', or 'completed'");
-    } else {
-        result = result.filter((chores) => chores.status === status);
+    if(status !== undefined) {
+        if(!validStatuses(status)) {
+            return sendError(res, 400, "Status must be 'available', 'assigned', or 'completed'");
+        }
+        result = result.filter((ch) => ch.status === status);
     }
 
     if(sort === 'member'){
@@ -127,7 +144,7 @@ exports.balancePaid = (req, res) => {
     }
 
     const newPayment = {
-        today: new Date().toISOString(),
+        date: new Date().toISOString(),
         memberName,
         amountPaid
     };
@@ -140,49 +157,35 @@ exports.balancePaid = (req, res) => {
 exports.createChore = (req, res) => {
     const { choreName, member, pay, status } = req.body;
 
-    if(typeof choreName !== "string" || !choreName.trim()) {
-        return sendError(res, 400, "Chore name is required");
-    }
-
-    if(typeof pay !== "number" || !Number.isFinite(pay) || pay < 0) {
-        return sendError(res, 400, "Pay must be a non-negative number");
-    }
-
     const data = readData();
-    const chores = data.chores;
-    if(chores.some(ch => ch.choreName === choreName)) {
-        return sendError(res, 400, `${choreName} already exists`);
-    }
-
+  
     const finalStatus = status ?? "available";
     const finalMember = member ?? null;
 
-    const validStatuses = ["available", "assigned", "completed"];
-
-    if(!validStatuses.includes(finalStatus)) {
-        return sendError(res, 400, "Status must be 'available', 'assigned', or 'completed'");
+    if(!validateChoreName(choreName, data.chores)) {
+        return sendError(res, 400, "Invalid or duplicate name");
     }
-    if(finalStatus === "available" && finalMember !== null) {
-        return sendError(res, 400, "Available chores cannot have assigned members");
+    if(!validatePay(pay)) {
+        return sendError(res, 400, "Pay must be a non-negative number");
     }
-    if(finalStatus !== "available" && finalMember === null) {
-        return sendError(res, 400, "Assigned and completed chores must have an assigned member");
+    if(!validateStatus(finalStatus)) {
+        return sendError(res, 400, "Invalid chore status");
     }
-    if(finalMember !== null) {
-        const memberExists = data.members.some((m) => m.memberName === finalMember);
-        if(!memberExists){
-            sendError(res, 404, "Member not found");
-        }
+    if(!validateChoreState(finalStatus, finalMember)) {
+        return sendError(res, 400, "Invalid status and member combination");
+    }
+    if(finalMember !== null && !validateMember(finalMember, data.members)) {
+        return sendError(res, 404, "Member not found");
     }
     
     const newChore = {
-        choreName,
+        choreName: choreName.trim(),
         pay,
         member: finalMember,
         status: finalStatus,
     };
 
-    chores.push(newChore);
+    data.chores.push(newChore);
     writeData(data);
     sendSuccess(res, 201, newChore);
 }
@@ -222,45 +225,35 @@ exports.updateChore = (req, res) => {
         return sendError(res, 400, "Completed chores must be paid out and re-opened before editing");
     }
 
-    const { choreName, memberName, pay, status } = req.body;
+    const { choreName, member, pay, status } = req.body;
 
     const updatedChore = {
         ...chore,
         choreName: choreName ?? chore.choreName,
-        pay: pay ?? chore.pay,
-        status: status ?? chore.status,
-        member: memberName !== undefined ? memberName : chore.member
+        pay: pay !== undefined ? pay : chore.pay,
+        status: status !== undefined ? status : chore.status,
+        member: member !== undefined ? member : chore.member
     };
 
-    if(data.chores.some((ch) => ch.choreName === updatedChore.choreName && ch !== chore)) {
-        return sendError(res, 400, `${choreName} already exists`);
+    if(!validateChoreName(updatedChore.choreName, data.chores, chore)) {
+        return sendError(res, 400, "Invalid or duplicate chore name");
     }
-
-
-    if(typeof updatedChore.pay !== "number" || !Number.isFinite(updatedChore.pay) || updatedChore.pay < 0) {
+    if(!validatePay(updatedChore.pay)) {
         return sendError(res, 400, "Pay must be a non-negative number");
     }
-
-    const validStatuses = ["available", "assigned", "completed"];
-
-    if(!validStatuses.includes(updatedChore.status)) {
-        return sendError(res, 400, "Status must be 'available', 'assigned', or 'completed'");
+    if(!validateStatus(updatedChore.status)) {
+        return sendError(res, 400, "Invalid chore status");
     }
-    if(updatedChore.status === "available" && updatedChore.member !== null) {
-        return sendError(res, 400, "Available chores cannot have assigned members");
+    if(!validateChoreState(updatedChore.status, updatedChore.member)) {
+        return sendError(res, 400, "Invalid status and member combination");
     }
-    if(updatedChore.status !== "available" && updatedChore.member === null) {
-        return sendError(res, 400, "Assigned and completed chores must have an assigned member");
+    if(updatedChore.member !== null && !validateMember(updatedChore.member, data.members)) {
+        return sendError(res, 404, "Member not found");
     }
-    if(updatedChore.member !== null) {
-        const memberExists = data.members.some((m) => m.memberName === updatedChore.member);
-        if(!memberExists){
-            sendError(res, 404, "Member not found");
-        }
-    }
-
+   
+    Object.assign(chore, updatedChore);
     writeData(data);
-    sendSuccess(res, 200, updatedChore);
+    sendSuccess(res, 200, chore);
 }
 
 exports.deleteChore = (req, res) => {
